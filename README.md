@@ -35,7 +35,7 @@ A few things inside:
 No build step, no npm packages, just plain HTML, CSS, and vanilla JS.
 
 ```bash
-git clone [https://github.com/ansh-codes-dev/ditherslip.git](https://github.com/ansh-codes-dev/ditherslip.git)
+git clone (https://github.com/ansh-codes-dev/ditherslip.git)
 cd ditherslip
 python3 -m http.server 8000
 ```
@@ -48,3 +48,5 @@ Open `http://localhost:8000`. You can double-click `index.html` too, though `Cop
 - `style.css` receipt card and torn zig-zag edges
 - `dither.js` grayscale, auto-level, sharpen, dithering, and ink % math
 - `app.js` canvas rendering, drag/drop, presets, hotkeys, and export
+
+Thank You for Reading it out
