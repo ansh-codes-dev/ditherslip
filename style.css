@@ -146,6 +146,19 @@ select:focus {
   flex: 1;
 }
 
+.preset-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.preset-grid button.active {
+  background: #181818;
+  color: #fffdf8;
+  border-color: #181818;
+}
+
 button {
   padding: 7px 8px;
   font: inherit;
@@ -236,6 +249,13 @@ button.done {
   margin: 18px 0 0;
   font-size: 12px;
   color: #55514a;
+}
+
+.hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: #777268;
+  text-align: center;
 }
 
 @media (max-width: 780px) {

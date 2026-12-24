@@ -6,100 +6,112 @@
   <title>DitherSlip</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23111'/><rect x='3' y='3' width='4' height='4' fill='%23fff'/><rect x='9' y='9' width='4' height='4' fill='%23fff'/></svg>">
   <link rel="stylesheet" href="style.css">
-    <!-- 58mm thermal printers take 384 dots across -->
-    <script src="dither.js" defer></script>
-    <script src="app.js" defer></script>
-  </head>
+  <!-- 58mm thermal printers take 384 dots across -->
+  <script src="dither.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
 <body>
   <header class="topbar">
     <h1>DitherSlip</h1>
-    <span class="sub">photo to 1-bit reciept</span>
+    <span class="sub">photo to 1-bit receipt</span>
   </header>
 
   <main class="layout">
     <aside class="controls">
-        <fieldset>
-                <legend>Source</legend>
-                <label class="drop" id="dropZone">
-                  <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-                  <span id="dropLabel">Drop a pic or click here</span>
-                </label>
-                <div class="row-btns">
-                  <button type="button" id="sampleBtn">Test pattern</button>
-                  <button type="button" id="rotateBtn">Rotate 90°</button>
-                  <button type="button" id="clearImgBtn">Clear</button>
-                </div>
-              </fieldset>
+      <fieldset>
+        <legend>Source</legend>
+        <label class="drop" id="dropZone">
+          <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+          <span id="dropLabel">Drop a pic or click here</span>
+        </label>
+        <div class="row-btns">
+          <button type="button" id="sampleBtn">Test pattern</button>
+          <button type="button" id="rotateBtn">Rotate 90°</button>
+          <button type="button" id="clearImgBtn">Clear</button>
+        </div>
+      </fieldset>
 
-              <fieldset>
-                      <legend>Text</legend>
-                      <label for="headerText">Header</label>
-                      <input type="text" id="headerText" placeholder="e.g. TODO or NOTE #1" maxlength="40">
+      <fieldset>
+        <legend>Text</legend>
+        <label for="headerText">Header</label>
+        <input type="text" id="headerText" placeholder="e.g. TODO or NOTE #1" maxlength="40">
 
-                      <label for="noteText">Note text</label>
-                      <textarea id="noteText" rows="4" placeholder="Write a caption or leave image blank for a text slip..."></textarea>
+        <label for="noteText">Note text</label>
+        <textarea id="noteText" rows="4" placeholder="Write a caption, [ ] checklist, or --- divider..."></textarea>
 
-                      <label for="footerText">Footer line</label>
-                      <input type="text" id="footerText" placeholder="e.g. printed from ditherslip" maxlength="40">
-                    </fieldset>
+        <label for="footerText">Footer line</label>
+        <input type="text" id="footerText" placeholder="e.g. printed from ditherslip" maxlength="40">
+      </fieldset>
 
-                    <fieldset>
-                            <legend>Paper &amp; dither</legend>
-                            <label for="paperWidth">Paper width</label>
-                            <select id="paperWidth">
-                              <option value="384" selected>384px (58mm mini)</option>
-                              <option value="576">576px (80mm receipt)</option>
-                            </select>
+      <fieldset>
+        <legend>Paper &amp; dither</legend>
+        <label for="paperWidth">Paper width</label>
+        <select id="paperWidth">
+          <option value="384" selected>384px (58mm mini)</option>
+          <option value="576">576px (80mm receipt)</option>
+        </select>
 
-                            <label for="ditherMode">Dither mode</label>
-                            <select id="ditherMode">
-                              <option value="floyd" selected>Floyd-Steinberg (photos)</option>
-                              <option value="atkinson">Atkinson (crisp text)</option>
-                              <option value="sierra">Sierra Lite (soft)</option>
-                              <option value="bayer">Bayer 4x4 (retro dots)</option>
-                              <option value="bayer2">Bayer 2x2 (coarse)</option>
-                              <option value="bayer">Bayer 4x4 (retro dots)</option>
-                              <option value="bayer">Bayer 4x4 (retro dots)</option>
-                              <option value="threshold">Threshold (pure B&amp;W)</option>
-                            </select>
-                          </fieldset>
+        <label>Quick presets</label>
+        <div class="preset-grid">
+          <button type="button" data-preset="photo">Photo</button>
+          <button type="button" data-preset="meme">Meme / Text</button>
+          <button type="button" data-preset="retro">Retro Dots</button>
+          <button type="button" data-preset="light">Light Ink</button>
+        </div>
 
-                          <fieldset class="sliders">
-                                  <legend>Tone</legend>
-                                  <label for="brightness">Brightness <span id="brightnessVal">0</span></label>
-                                  <input type="range" id="brightness" min="-80" max="80" step="5" value="0">
+        <label for="ditherMode">Dither mode</label>
+        <select id="ditherMode">
+          <option value="floyd" selected>Floyd-Steinberg (photos)</option>
+          <option value="atkinson">Atkinson (crisp text)</option>
+          <option value="sierra">Sierra Lite (soft)</option>
+          <option value="bayer">Bayer 4x4 (retro dots)</option>
+          <option value="bayer2">Bayer 2x2 (coarse)</option>
+          <option value="threshold">Threshold (pure B&amp;W)</option>
+        </select>
+      </fieldset>
 
-                                  <label for="contrast">Contrast <span id="contrastVal">10</span></label>
-                                  <input type="range" id="contrast" min="-80" max="80" step="5" value="10">
+      <fieldset class="sliders">
+        <legend>Tone</legend>
+        <label for="brightness">Brightness <span id="brightnessVal">0</span></label>
+        <input type="range" id="brightness" min="-80" max="80" step="5" value="0">
 
-                                  <label for="threshold">Cutoff <span id="thresholdVal">128</span></label>
-                                  <input type="range" id="threshold" min="0" max="255" value="128">
+        <label for="contrast">Contrast <span id="contrastVal">10</span></label>
+        <input type="range" id="contrast" min="-80" max="80" step="5" value="10">
 
-                                  <label for="dotScale">Dot size <span id="dotScaleVal">1</span>px</label>
-                                  <input type="range" id="dotScale" min="1" max="4" value="1">
-                                </fieldset>
+        <label for="threshold">Cutoff <span id="thresholdVal">128</span></label>
+        <input type="range" id="threshold" min="0" max="255" value="128">
 
-                                <fieldset class="checks">
-                                        <legend>Extras</legend>
-                                        <label><input type="checkbox" id="invert"> Invert black/white</label>
-                                        <label><input type="checkbox" id="showStamp" checked> Timestamp footer</label>
-                                        <label><input type="checkbox" id="showBarcode"> Fake barcode footer</label>
-                                      </fieldset>
+        <label for="dotScale">Dot size <span id="dotScaleVal">1</span>px</label>
+        <input type="range" id="dotScale" min="1" max="4" value="1">
 
-                                      <div class="row-btns actions">
-                                              <button type="button" id="resetBtn">Reset</button>
-                                              <button type="button" id="copyBtn">Copy PNG</button>
-                                              <button type="button" id="downloadBtn" class="primary">Download PNG</button>
-                                            </div>
+        <label for="sharpen">Sharpen <span id="sharpenVal">0</span></label>
+        <input type="range" id="sharpen" min="0" max="10" value="0">
+      </fieldset>
+
+      <fieldset class="checks">
+        <legend>Extras</legend>
+        <label><input type="checkbox" id="autoLevel"> Auto-level contrast</label>
+        <label><input type="checkbox" id="flipH"> Mirror horizontal</label>
+        <label><input type="checkbox" id="showBorder"> Receipt border frame</label>
+        <label><input type="checkbox" id="invert"> Invert black/white</label>
+        <label><input type="checkbox" id="showStamp" checked> Timestamp footer</label>
+        <label><input type="checkbox" id="showBarcode"> Fake barcode footer</label>
+      </fieldset>
+
+      <div class="row-btns actions">
+        <button type="button" id="resetBtn">Reset</button>
+        <button type="button" id="copyBtn">Copy PNG</button>
+        <button type="button" id="downloadBtn" class="primary">Download PNG</button>
+      </div>
     </aside>
 
     <section class="stage">
       <div class="paper">
         <canvas id="out" width="384" height="240"></canvas>
       </div>
-      <p class"meta" id="dims" aria-live="polite">384 x 240 px</p>
+      <p class="meta" id="dims" aria-live="polite">384 x 240 px</p>
+      <p class="hint">Keys: R rotate · I invert · C copy · 1-4 presets · Ctrl+S save · Hold slip to compare</p>
     </section>
   </main>
-
 </body>
 </html>
