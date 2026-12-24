@@ -52,6 +52,121 @@ var rotation = 0;
 var previewRaw = false;
 var rafId = 0;
 
+var despeckle = false;
+var gammaVal = 1;
+var gammaSteps = [1, 0.75, 1.35];
+
+var undoStack = [];
+var redoStack = [];
+var lastSnap = '';
+var restoringState = false;
+var MAX_UNDO = 30;
+
+var lastDimsText = '';
+var statusMsg = '';
+var toastTimer = 0;
+
+function syncDimsText() {
+  dimsEl.textContent = statusMsg ? lastDimsText + ' | ' + statusMsg : lastDimsText;
+}
+
+function flashNote(msg) {
+  statusMsg = msg;
+  syncDimsText();
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () {
+    statusMsg = '';
+    syncDimsText();
+  }, 1800);
+}
+
+function readState() {
+  return {
+    header: headerInput.value,
+    note: noteInput.value,
+    footer: footerInput.value,
+    width: paperWidthEl.value,
+    mode: ditherModeEl.value,
+    bright: brightEl.value,
+    contrast: contrastEl.value,
+    cutoff: threshEl.value,
+    dot: dotScaleEl.value,
+    sharpen: sharpenEl.value,
+    autoLevel: autoLevelEl.checked,
+    flipH: flipHEl.checked,
+    showBorder: showBorderEl.checked,
+    invert: invertEl.checked,
+    showStamp: showStampEl.checked,
+    showBarcode: showBarcodeEl.checked,
+    rotation: rotation,
+    despeckle: despeckle,
+    gamma: gammaVal
+  };
+}
+
+function applyState(s) {
+  restoringState = true;
+  headerInput.value = s.header || '';
+  noteInput.value = s.note || '';
+  footerInput.value = s.footer || '';
+  paperWidthEl.value = s.width || '384';
+  ditherModeEl.value = s.mode || 'floyd';
+  brightEl.value = s.bright;
+  contrastEl.value = s.contrast;
+  threshEl.value = s.cutoff;
+  dotScaleEl.value = s.dot;
+  sharpenEl.value = s.sharpen;
+  autoLevelEl.checked = !!s.autoLevel;
+  flipHEl.checked = !!s.flipH;
+  showBorderEl.checked = !!s.showBorder;
+  invertEl.checked = !!s.invert;
+  showStampEl.checked = !!s.showStamp;
+  showBarcodeEl.checked = !!s.showBarcode;
+  rotation = s.rotation || 0;
+  despeckle = !!s.despeckle;
+  gammaVal = typeof s.gamma === 'number' ? s.gamma : 1;
+  clearPresetActive();
+  savePrefs();
+  render();
+  restoringState = false;
+}
+
+function commitHistory() {
+  if (restoringState) return;
+  var snap = JSON.stringify(readState());
+  if (!lastSnap) {
+    lastSnap = snap;
+    return;
+  }
+  if (snap === lastSnap) return;
+  undoStack.push(lastSnap);
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+  redoStack = [];
+  lastSnap = snap;
+}
+
+function stepUndo() {
+  if (!undoStack.length) {
+    flashNote('nothing to undo');
+    return;
+  }
+  redoStack.push(lastSnap);
+  lastSnap = undoStack.pop();
+  applyState(JSON.parse(lastSnap));
+  flashNote('undo');
+}
+
+function stepRedo() {
+  if (!redoStack.length) {
+    flashNote('nothing to redo');
+    return;
+  }
+  undoStack.push(lastSnap);
+  lastSnap = redoStack.pop();
+  applyState(JSON.parse(lastSnap));
+  flashNote('redo');
+}
+
 function queueRender() {
   if (rafId) return;
   rafId = window.requestAnimationFrame(function () {
@@ -369,6 +484,9 @@ function render() {
       dotScale: dotScale,
       sharpen: sharpen * 0.15,
       autoLevel: autoLevelEl.checked,
+      gamma: gammaVal,
+      cleanWhite: despeckle ? 248 : 0,
+      despeckle: despeckle,
       flipH: flipHEl.checked,
       invert: invert,
       skipDither: previewRaw
@@ -484,12 +602,18 @@ function render() {
   // 203 dpi thermal printers run roughly 8 dots per mm
   var mm = Math.round(totalH / 8);
   if (previewRaw) {
-    dimsEl.textContent = W + ' x ' + totalH + ' px (~' + mm + 'mm) | original preview (release to dither)';
+    lastDimsText = W + ' x ' + totalH + ' px (~' + mm + 'mm) | original preview (release to dither)';
   } else {
     var finalData = ctx.getImageData(0, 0, W, totalH);
     var ink = getInkPercent(finalData);
-    dimsEl.textContent = W + ' x ' + totalH + ' px (~' + mm + 'mm) | ' + ink + '% ink (' + getPrintNote(ink) + ')';
+    var hot = findHotRows(finalData, 0.85);
+    var line = W + ' x ' + totalH + ' px (~' + mm + 'mm) | ' + ink + '% ink (' + getPrintNote(ink) + ')';
+    if (hot.count >= 10) line += ' | ' + hot.count + ' dark rows';
+    if (despeckle) line += ' | clean';
+    if (gammaVal !== 1) line += ' | g=' + gammaVal;
+    lastDimsText = line;
   }
+  syncDimsText();
 }
 
 function clearPresetActive() {
@@ -513,7 +637,12 @@ function savePrefs() {
       showBorder: showBorderEl.checked,
       invert: invertEl.checked,
       showStamp: showStampEl.checked,
-      showBarcode: showBarcodeEl.checked
+      showBarcode: showBarcodeEl.checked,
+      header: headerInput.value,
+      note: noteInput.value,
+      footer: footerInput.value,
+      despeckle: despeckle,
+      gamma: gammaVal
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch (e) {}
@@ -537,6 +666,11 @@ function loadPrefs() {
     invertEl.checked = !!p.invert;
     if (p.showStamp !== undefined) showStampEl.checked = !!p.showStamp;
     showBarcodeEl.checked = !!p.showBarcode;
+    if (typeof p.header === 'string') headerInput.value = p.header;
+    if (typeof p.note === 'string') noteInput.value = p.note;
+    if (typeof p.footer === 'string') footerInput.value = p.footer;
+    despeckle = !!p.despeckle;
+    if (typeof p.gamma === 'number' && p.gamma > 0) gammaVal = p.gamma;
   } catch (e) {}
 }
 
@@ -554,6 +688,7 @@ function applyPreset(name, btn) {
   if (btn) btn.classList.add('active');
   savePrefs();
   render();
+  commitHistory();
 }
 
 for (var b = 0; b < presetBtns.length; b++) {
@@ -610,7 +745,7 @@ window.addEventListener('paste', function (e) {
   }
 });
 
-// hold click on the strip to compare against the undithered image
+// hold click or touch on the strip to compare against the undithered image
 function stopPeek() {
   if (!previewRaw) return;
   previewRaw = false;
@@ -624,6 +759,14 @@ canvas.addEventListener('mousedown', function () {
 });
 window.addEventListener('mouseup', stopPeek);
 canvas.addEventListener('mouseleave', stopPeek);
+
+canvas.addEventListener('touchstart', function () {
+  if (!sourceImg) return;
+  previewRaw = true;
+  render();
+}, { passive: true });
+canvas.addEventListener('touchend', stopPeek);
+canvas.addEventListener('touchcancel', stopPeek);
 
 // live controls
 var liveInputs = [
@@ -643,6 +786,7 @@ for (var i = 0; i < liveInputs.length; i++) {
     clearPresetActive();
     savePrefs();
     queueRender();
+    commitHistory();
   });
 }
 
@@ -652,6 +796,7 @@ rotateBtn.addEventListener('click', function () {
   if (!sourceImg) return;
   rotation = (rotation + 90) % 360;
   render();
+  commitHistory();
 });
 
 clearImgBtn.addEventListener('click', function () {
@@ -680,23 +825,66 @@ resetBtn.addEventListener('click', function () {
   showStampEl.checked = true;
   showBarcodeEl.checked = false;
   rotation = 0;
+  despeckle = false;
+  gammaVal = 1;
   clearPresetActive();
   try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
   render();
+  commitHistory();
+  flashNote('reset');
 });
+
+function exportThermalBin() {
+  var data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  var bytes = packThermalBytes(data);
+  var blob = new Blob([bytes], { type: 'application/octet-stream' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  var stamp = getTimestamp().replace(/[: ]/g, '-');
+  var prefix = slugify(headerInput.value) || 'ditherslip';
+  a.download = prefix + '-' + stamp + '.bin';
+  a.href = url;
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  flashNote('saved ' + bytes.length + 'b .bin');
+}
+
+function copyTextArt() {
+  if (!navigator.clipboard || !navigator.clipboard.writeText) {
+    flashNote('clipboard blocked');
+    return;
+  }
+  var data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  var art = toTextArt(data, 48);
+  navigator.clipboard.writeText(art).then(function () {
+    flashNote('copied text art');
+  }).catch(function () {
+    flashNote('copy blocked');
+  });
+}
 
 window.addEventListener('keydown', function (e) {
   var tag = e.target && e.target.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
   var key = e.key.toLowerCase();
-  if ((e.ctrlKey || e.metaKey) && key === 's') {
-    e.preventDefault();
-    downloadBtn.click();
+  if (e.ctrlKey || e.metaKey) {
+    if (key === 's') {
+      e.preventDefault();
+      downloadBtn.click();
+    } else if (key === 'z' && e.shiftKey) {
+      e.preventDefault();
+      stepRedo();
+    } else if (key === 'z') {
+      e.preventDefault();
+      stepUndo();
+    } else if (key === 'y') {
+      e.preventDefault();
+      stepRedo();
+    }
     return;
   }
-  // leave normal browser shortcuts (Ctrl+R, Ctrl+C, etc.) alone
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.altKey) return;
 
   if (key === 'r') {
     rotateBtn.click();
@@ -704,6 +892,51 @@ window.addEventListener('keydown', function (e) {
     invertEl.checked = !invertEl.checked;
     savePrefs();
     render();
+    commitHistory();
+  } else if (key === 'f') {
+    flipHEl.checked = !flipHEl.checked;
+    savePrefs();
+    render();
+    commitHistory();
+  } else if (key === 'b') {
+    showBorderEl.checked = !showBorderEl.checked;
+    savePrefs();
+    render();
+    commitHistory();
+  } else if (key === 'd') {
+    despeckle = !despeckle;
+    savePrefs();
+    render();
+    commitHistory();
+    flashNote(despeckle ? 'speckle clean on' : 'speckle clean off');
+  } else if (key === 'g') {
+    var gi = gammaSteps.indexOf(gammaVal);
+    gammaVal = gammaSteps[(gi + 1) % gammaSteps.length];
+    savePrefs();
+    render();
+    commitHistory();
+    flashNote('gamma ' + gammaVal);
+  } else if (key === 'm') {
+    var nextIdx = (ditherModeEl.selectedIndex + 1) % ditherModeEl.options.length;
+    ditherModeEl.selectedIndex = nextIdx;
+    clearPresetActive();
+    savePrefs();
+    render();
+    commitHistory();
+    flashNote(ditherModeEl.value);
+  } else if (key === '[' || key === ']') {
+    var cur = parseInt(threshEl.value, 10) || 128;
+    var delta = key === ']' ? 4 : -4;
+    threshEl.value = '' + clamp255(cur + delta);
+    clearPresetActive();
+    savePrefs();
+    render();
+    commitHistory();
+    flashNote('cutoff ' + threshEl.value);
+  } else if (key === 'e') {
+    exportThermalBin();
+  } else if (key === 't') {
+    copyTextArt();
   } else if (key === 'c') {
     copyBtn.click();
   } else if (key >= '1' && key <= '4') {
@@ -751,3 +984,4 @@ downloadBtn.addEventListener('click', function () {
 // restore saved settings and load the test pattern on open
 loadPrefs();
 makeTestPattern();
+lastSnap = JSON.stringify(readState());

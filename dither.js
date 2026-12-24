@@ -17,6 +17,26 @@ function clamp255(n) {
   return n;
 }
 
+//adjust midtones before dithering (below 1 lifts shadows, above 1 darkens)
+function applyGamma(gray, gamma) {
+  var lut = new Float32Array(256);
+  for (var i = 0; i < 256; i++) {
+    lut[i] = clamp255(Math.pow(i / 255, gamma) * 255);
+  }
+  for (var j = 0; j < gray.length; j++){
+    gray[j] = lut[Math.round(gray[j])];
+  }
+  return gray;
+}
+
+//snap faint off-white scan backgrounds to pure paper white
+function cleanNearWhite(gray, floorVal) {
+  for (var i = 0; i < gray.length; i++) {
+    if (gray[i] >= floorVal) gray[i] = 255;
+  }
+  return gray;
+}
+
 function addErr(buf, w, h, x, y, val) {
   if (x < 0 || x >= w || y < 0 || y >= h) return;
   buf[y * w + x] += val;
@@ -100,6 +120,8 @@ function ditherImageData(imgData, opts) {
 
   var gray = makeGray(imgData, bright, contrast);
   if (opts.autoLevel) gray = stretchLevels(gray);
+  if (opts.gamma && opts.gamma !== 1) gray = applyGamma(gray, opts.gamma);
+  if (opts.cleanWhite) gray = cleanNearWhite(gray, opts.cleanWhite);
   if (opts.sharpen) gray = sharpenGray(gray, w, h, opts.sharpen);
 
   for (var y = 0; y < h; y++) {
@@ -157,10 +179,12 @@ function ditherImageData(imgData, opts) {
     }
   }
 
-  return imgData;
-}
+  if (opts.despeckle) despeckle1Bit(imgData);
 
-function getInkPercent(imgData) {
+    return imgData;
+  }
+
+  function getInkPercent(imgData) {
   var px = imgData.data;
   var total = imgData.width * imgData.height;
   if (!total) return 0;
@@ -177,4 +201,136 @@ function getPrintNote(inkPct) {
   if (inkPct > 65) return 'heavy ink (try raising cutoff)';
   if (inkPct < 5) return 'very light';
   return 'print ok';
+}
+
+// drop lone isolated black dots and tiny white pinholes after dithering
+function despeckle1Bit(imgData) {
+  var w = imgData.width;
+  var h = imgData.height;
+  var px = imgData.data;
+  var copy = new Uint8ClampedArray(px);
+
+  for (var y = 1; y < h - 1; y++) {
+    for (var x = 1; x < w - 1; x++) {
+      var darkNeighbors = 0;
+      for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          var nIdx = ((y + dy) * w + (x + dx)) * 4;
+          if (copy[nIdx] < 128) darkNeighbors++;
+        }
+      }
+
+      var idx = (y * w + x) * 4;
+      var isDark = copy[idx] < 128;
+      var nextVal = null;
+
+      if (isDark && darkNeighbors === 0) nextVal = 255;
+      if (!isDark && darkNeighbors === 8) nextVal = 0;
+
+      if (nextVal !== null) {
+        px[idx] = nextVal;
+        px[idx + 1] = nextVal;
+        px[idx + 2] = nextVal;
+      }
+    }
+  }
+  return imgData;
+}
+
+// detect dense horizontal black bands that make cheap print heads fade
+function findHotRows(imgData, maxRatio) {
+  var w = imgData.width;
+  var h = imgData.height;
+  var px = imgData.data;
+  var limit = typeof maxRatio === 'number' ? maxRatio : 0.85;
+  var hot = 0;
+  var peak = 0;
+
+  for (var y = 0; y < h; y++) {
+    var dark = 0;
+    var rowOff = y * w * 4;
+    for (var x = 0; x < w; x++) {
+      if (px[rowOff + x * 4] < 128) dark++;
+    }
+    var ratio = w ? dark / w : 0;
+    if (ratio >= limit) hot++;
+    if (ratio > peak) peak = ratio;
+  }
+
+  return { count: hot, peak: Math.round(peak * 100) };
+}
+
+// pack 1-bit canvas into raw ESC/POS raster bytes (GS v 0)
+function packThermalBytes(imgData) {
+  var w = imgData.width;
+  var h = imgData.height;
+  var px = imgData.data;
+  var xBytes = Math.ceil(w / 8);
+  var out = new Uint8Array(8 + xBytes * h);
+  var masks = [128, 64, 32, 16, 8, 4, 2, 1];
+
+  out[0] = 29; // GS
+  out[1] = 118; // v
+  out[2] = 48; // 0
+  out[3] = 0; // normal density
+  out[4] = xBytes % 256;
+  out[5] = Math.floor(xBytes / 256);
+  out[6] = h % 256;
+  out[7] = Math.floor(h / 256);
+
+  var pos = 8;
+  for (var y = 0; y < h; y++) {
+    for (var bx = 0; bx < xBytes; bx++) {
+      var val = 0;
+      for (var bit = 0; bit < 8; bit++) {
+        var x = bx * 8 + bit;
+        if (x < w && px[(y * w + x) * 4] < 128) {
+          val += masks[bit];
+        }
+      }
+      out[pos] = val;
+      pos++;
+    }
+  }
+  return out;
+}
+
+// turn a 1-bit slip into half-block unicode text for quick terminal/chat paste
+function toTextArt(imgData, maxCols) {
+  var w = imgData.width;
+  var h = imgData.height;
+  var px = imgData.data;
+  if (!w || !h) return '';
+
+  var cols = maxCols || 48;
+  var stepX = w / cols;
+  var rows = Math.max(1, Math.round((h / w) * cols / 2));
+  var stepY = h / (rows * 2);
+  var lines = [];
+
+  for (var r = 0; r < rows; r++) {
+    var line = '';
+    var syTop = Math.min(h - 1, Math.floor(r * 2 * stepY));
+    var syBot = Math.min(h - 1, Math.floor((r * 2 + 1) * stepY));
+
+    for (var c = 0; c < cols; c++) {
+      var sx = Math.min(w - 1, Math.floor(c * stepX));
+      var topDark = px[(syTop * w + sx) * 4] < 128;
+      var botDark = px[(syBot * w + sx) * 4] < 128;
+
+      if (topDark && botDark) {
+        line += '\u2588';
+      } else if (topDark) {
+        line += '\u2580';
+      } else if (botDark) {
+        line += '\u2584';
+      } else {
+        line += ' ';
+      }
+    }
+    lines.push(line.replace(/\s+$/, ''));
+  }
+
+  return lines.join('\n');
 }
