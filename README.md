@@ -62,3 +62,5 @@ Open `http://localhost:8000`. You can double-click `index.html` too, though clip
 - `style.css` receipt card and torn zig-zag edges
 - `dither.js` grayscale, auto-level, gamma, sharpen, dithering, speckle cleanup, ink % and dark-row checks, ESC/POS packing, and text art
 - `app.js` canvas rendering, drag/drop, presets, undo/redo, draft saving, hotkeys, touch compare, and exports
+
+Thank You for Read it out.
