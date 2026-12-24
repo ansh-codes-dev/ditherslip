@@ -36,6 +36,10 @@ var clearImgBtn = $('clearImgBtn');
 var resetBtn = $('resetBtn');
 var copyBtn = $('copyBtn');
 var downloadBtn = $('downloadBtn');
+var despeckleEl = $('despeckleChk');
+var gammaEl = $('gammaSel');
+var binBtn = $('binBtn');
+var artBtn = $('artBtn');
 
 var presetBtns = document.querySelectorAll('[data-preset]');
 var STORAGE_KEY = 'ditherslip_prefs_v1';
@@ -78,6 +82,11 @@ function flashNote(msg) {
     statusMsg = '';
     syncDimsText();
   }, 1800);
+}
+
+function syncExtraControls() {
+  despeckleEl.checked = despeckle;
+  gammaEl.value = '' + gammaVal;
 }
 
 function readState() {
@@ -124,8 +133,9 @@ function applyState(s) {
   showBarcodeEl.checked = !!s.showBarcode;
   rotation = s.rotation || 0;
   despeckle = !!s.despeckle;
-  gammaVal = typeof s.gamma === 'number' ? s.gamma : 1;
-  clearPresetActive();
+    gammaVal = typeof s.gamma === 'number' ? s.gamma : 1;
+    syncExtraControls();
+    clearPresetActive();
   savePrefs();
   render();
   restoringState = false;
@@ -355,9 +365,15 @@ function loadImageFile(file) {
       dropLabel.textContent = file.name || 'Pasted image';
       render();
     };
-    img.src = ev.target.result;
-  };
-  reader.readAsDataURL(file);
+    img.onerror = function () {
+          flashNote('could not read image');
+        };
+        img.src = ev.target.result;
+      };
+      reader.onerror = function () {
+        flashNote('file read failed');
+      };
+      reader.readAsDataURL(file);
 }
 
 function buildDitheredCanvas(targetW, opts) {
@@ -670,9 +686,10 @@ function loadPrefs() {
     if (typeof p.note === 'string') noteInput.value = p.note;
     if (typeof p.footer === 'string') footerInput.value = p.footer;
     despeckle = !!p.despeckle;
-    if (typeof p.gamma === 'number' && p.gamma > 0) gammaVal = p.gamma;
-  } catch (e) {}
-}
+        if (typeof p.gamma === 'number' && p.gamma > 0) gammaVal = p.gamma;
+      } catch (e) {}
+      syncExtraControls();
+    }
 
 function applyPreset(name, btn) {
   var p = presets[name];
@@ -805,6 +822,23 @@ clearImgBtn.addEventListener('click', function () {
   fileInput.value = '';
   dropLabel.textContent = 'Drop a pic or click here';
   render();
+  commitHistory();
+});
+
+despeckleEl.addEventListener('change', function () {
+  despeckle = despeckleEl.checked;
+  savePrefs();
+  render();
+  commitHistory();
+  flashNote(despeckle ? 'speckle clean on' : 'speckle clean off');
+});
+
+gammaEl.addEventListener('change', function () {
+  gammaVal = parseFloat(gammaEl.value) || 1;
+  savePrefs();
+  render();
+  commitHistory();
+  flashNote('gamma ' + gammaVal);
 });
 
 resetBtn.addEventListener('click', function () {
@@ -826,8 +860,9 @@ resetBtn.addEventListener('click', function () {
   showBarcodeEl.checked = false;
   rotation = 0;
   despeckle = false;
-  gammaVal = 1;
-  clearPresetActive();
+    gammaVal = 1;
+    syncExtraControls();
+    clearPresetActive();
   try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
   render();
   commitHistory();
@@ -849,6 +884,8 @@ function exportThermalBin() {
   flashNote('saved ' + bytes.length + 'b .bin');
 }
 
+binBtn.addEventListener('click', exportThermalBin);
+
 function copyTextArt() {
   if (!navigator.clipboard || !navigator.clipboard.writeText) {
     flashNote('clipboard blocked');
@@ -857,11 +894,13 @@ function copyTextArt() {
   var data = ctx.getImageData(0, 0, canvas.width, canvas.height);
   var art = toTextArt(data, 48);
   navigator.clipboard.writeText(art).then(function () {
-    flashNote('copied text art');
-  }).catch(function () {
-    flashNote('copy blocked');
-  });
-}
+      flashNote('copied text art');
+    }).catch(function () {
+      flashNote('copy blocked');
+    });
+  }
+
+  artBtn.addEventListener('click', copyTextArt);
 
 window.addEventListener('keydown', function (e) {
   var tag = e.target && e.target.tagName;
@@ -904,18 +943,20 @@ window.addEventListener('keydown', function (e) {
     render();
     commitHistory();
   } else if (key === 'd') {
-    despeckle = !despeckle;
-    savePrefs();
-    render();
-    commitHistory();
-    flashNote(despeckle ? 'speckle clean on' : 'speckle clean off');
-  } else if (key === 'g') {
-    var gi = gammaSteps.indexOf(gammaVal);
-    gammaVal = gammaSteps[(gi + 1) % gammaSteps.length];
-    savePrefs();
-    render();
-    commitHistory();
-    flashNote('gamma ' + gammaVal);
+      despeckle = !despeckle;
+      syncExtraControls();
+      savePrefs();
+      render();
+      commitHistory();
+      flashNote(despeckle ? 'speckle clean on' : 'speckle clean off');
+    } else if (key === 'g') {
+      var gi = gammaSteps.indexOf(gammaVal);
+      gammaVal = gammaSteps[(gi + 1) % gammaSteps.length];
+      syncExtraControls();
+      savePrefs();
+      render();
+      commitHistory();
+      flashNote('gamma ' + gammaVal);
   } else if (key === 'm') {
     var nextIdx = (ditherModeEl.selectedIndex + 1) % ditherModeEl.options.length;
     ditherModeEl.selectedIndex = nextIdx;
@@ -978,8 +1019,9 @@ downloadBtn.addEventListener('click', function () {
   var prefix = slugify(headerInput.value) || 'ditherslip';
   a.download = prefix + '-' + stamp + '.png';
   a.href = canvas.toDataURL('image/png');
-  a.click();
-});
+    a.click();
+    flashNote('saved png');
+  });
 
 // restore saved settings and load the test pattern on open
 loadPrefs();
