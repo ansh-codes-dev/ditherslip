@@ -48,11 +48,10 @@ Single-key shortcuts pause while you're typing inside any text box or dropdown.
 
 No build step, no npm packages, just plain HTML, CSS, and vanilla JS.
 
-```bash
+bash
 git clone (https://github.com/ansh-codes-dev/ditherslip.git)
 cd ditherslip
 python3 -m http.server 8000
-```
 
 Open `http://localhost:8000`. You can double-click `index.html` too, though clipboard buttons (`Copy PNG` and text art) usually only work over `localhost` or `https`.
 
